@@ -1,0 +1,24 @@
+.venv/
+**/.venv/
+.spec/
+
+# >>> COMPILE & RUNTIME ARTIFACTS GUARDRAILS >>>
+*.class
+**/bin/main/
+**/bin/test/
+**/bin/default/
+build/
+**/build/
+target/
+**/target/
+.gradle/
+**/.gradle/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+**/.pytest_cache/
+node_modules/
+.DS_Store
+auditor-report.json
+# <<< COMPILE & RUNTIME ARTIFACTS GUARDRAILS <<<

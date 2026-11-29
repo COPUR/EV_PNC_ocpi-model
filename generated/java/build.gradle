@@ -1,0 +1,45 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'com.evpnc'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(26)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release.set(26)
+    options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+dependencies {
+    api 'com.fasterxml.jackson.core:jackson-databind:2.19.2'
+
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    environment 'OCPI_SPEC_DIR', System.getenv('OCPI_SPEC_DIR') ?: ''
+    systemProperty 'repo.root', rootDir.toPath().resolve('../..').toRealPath().toString()
+}
+
+publishing {
+    publications {
+        model(MavenPublication) {
+            from components.java
+        }
+    }
+}
