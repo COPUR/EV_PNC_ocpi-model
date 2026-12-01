@@ -17,7 +17,11 @@ rm -rf "$TMP/pkg/.ruff_cache"
 mv "$TMP/pkg/ocpi_schema.py" "$TMP/pkg/ocpi.py"
 mv "$TMP/pkg/events_schema.py" "$TMP/pkg/events.py"
 rm -f "$TMP/pkg/__init__.py"
-sed -i 's/from \. import ocpi_schema/from . import ocpi/; s/ocpi_schema\./ocpi./g' "$TMP/pkg/events.py"
+python3 - "$TMP/pkg/events.py" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+p.write_text(p.read_text().replace("from . import ocpi_schema", "from . import ocpi").replace("ocpi_schema.", "ocpi."))
+PY
 cat > "$TMP/pkg/__init__.py" <<'PY'
 """Generated pydantic models for the EV_PNC canonical model. See schema/ at the repo root."""
 
