@@ -1,29 +1,24 @@
-# OCPI_SPEC_DIR: checkout of COPUR/ocpi at the commit in tools/ocpi-spec-pin.json
-OCPI_SPEC_DIR ?= ../ocpi
-# the test targets cd into generated/*, so a relative path would resolve there
-OCPI_SPEC_ABS = $(abspath $(OCPI_SPEC_DIR))
+OCPI_SPEC_DIR ?=
 
-.PHONY: generate check test spec-checkout
+.PHONY: spec-checkout generate check test
 
-generate:
-	python3 tools/ocpi_to_schema.py --spec $(OCPI_SPEC_DIR)
-	python3 tools/gen_java.py
-	python3 tools/gen_go.py
-	tools/gen_python.sh
-
-check:
-	python3 tools/ocpi_to_schema.py --spec $(OCPI_SPEC_DIR) --check
-	python3 tools/gen_java.py --check
-	python3 tools/gen_go.py --check
-	tools/gen_python.sh --check
-
-test:
-	cd generated/python && OCPI_SPEC_DIR=$(OCPI_SPEC_ABS) uv run --extra test python -m pytest -q
-	cd generated/java && OCPI_SPEC_DIR=$(OCPI_SPEC_ABS) ./gradlew test --no-daemon -q
-	cd generated/go && OCPI_SPEC_DIR=$(OCPI_SPEC_ABS) go vet ./... && go test ./...
-
-# fetch the pinned spec commit into ./.spec
 spec-checkout:
 	rm -rf .spec && git init -q .spec
-	git -C .spec fetch -q --depth 1 https://github.com/COPUR/ocpi $$(python3 -c "import json;print(json.load(open('tools/ocpi-spec-pin.json'))['commit'])")
+	git -C .spec fetch -q --depth 1 https://github.com/COPUR/ocpi $$(go -C tools run ./cmd/ocpi-gen spec-commit)
 	git -C .spec checkout -q FETCH_HEAD
+
+generate:
+	@test -n "$(OCPI_SPEC_DIR)" || (echo "set OCPI_SPEC_DIR to a checkout of the pinned spec (or run make spec-checkout)" >&2; exit 2)
+	go -C tools run ./cmd/ocpi-gen schema --spec "$(abspath $(OCPI_SPEC_DIR))"
+	go -C tools run ./cmd/ocpi-gen java
+	go -C tools run ./cmd/ocpi-gen go
+
+check:
+	@if [ -n "$(OCPI_SPEC_DIR)" ]; then go -C tools run ./cmd/ocpi-gen schema --spec "$(abspath $(OCPI_SPEC_DIR))" --check; fi
+	go -C tools run ./cmd/ocpi-gen java --check
+	go -C tools run ./cmd/ocpi-gen go --check
+
+test:
+	cd tools && OCPI_SPEC_DIR="$(if $(OCPI_SPEC_DIR),$(abspath $(OCPI_SPEC_DIR)),)" go vet ./... && OCPI_SPEC_DIR="$(if $(OCPI_SPEC_DIR),$(abspath $(OCPI_SPEC_DIR)),)" go test -race -v ./...
+	cd generated/java && OCPI_SPEC_DIR="$(if $(OCPI_SPEC_DIR),$(abspath $(OCPI_SPEC_DIR)),)" ./gradlew --no-daemon test
+	cd generated/go && OCPI_SPEC_DIR="$(if $(OCPI_SPEC_DIR),$(abspath $(OCPI_SPEC_DIR)),)" go vet ./... && go test -race -v ./...
