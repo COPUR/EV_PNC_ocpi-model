@@ -122,3 +122,55 @@ func TestEndToEndChargingLifecycleSmoke(t *testing.T) {
 		t.Fatal("expected CDR oicp extensions namespace to survive end-to-end round-trip")
 	}
 }
+
+// TestEndToEndEventEnvelopeAndErrorPathsSmoke verifies default event_type marshaling
+// across all seven domain events and ParseEvent rejection of malformed envelopes/payloads.
+func TestEndToEndEventEnvelopeAndErrorPathsSmoke(t *testing.T) {
+	defaults := []struct {
+		wantType string
+		event    DomainEvent
+	}{
+		{"CdrReceived", CdrReceived{EventId: "e-cdr"}},
+		{"GrantChanged", GrantChanged{EventId: "e-grant"}},
+		{"SessionEnded", SessionEnded{EventId: "e-end"}},
+		{"SessionStarted", SessionStarted{EventId: "e-start"}},
+		{"SessionUpdated", SessionUpdated{EventId: "e-upd"}},
+		{"TokenAuthorizeDecided", TokenAuthorizeDecided{EventId: "e-dec"}},
+		{"TokenAuthorizeRequested", TokenAuthorizeRequested{EventId: "e-req"}},
+	}
+
+	for _, tc := range defaults {
+		raw, err := json.Marshal(tc.event)
+		if err != nil {
+			t.Fatalf("marshal %s: %v", tc.wantType, err)
+		}
+		parsed, err := ParseEvent(raw)
+		if err != nil {
+			t.Fatalf("ParseEvent(%s): %v", tc.wantType, err)
+		}
+		if parsed.GetEventType() != tc.wantType {
+			t.Fatalf("default event_type mismatch: got %q want %q", parsed.GetEventType(), tc.wantType)
+		}
+	}
+
+	malformed := []struct {
+		name    string
+		payload string
+	}{
+		{"invalid_json", `{not-json`},
+		{"unknown_type", `{"event_type":"UnknownEvent"}`},
+		{"bad_CdrReceived", `{"event_type":"CdrReceived","event_id":123}`},
+		{"bad_GrantChanged", `{"event_type":"GrantChanged","event_id":123}`},
+		{"bad_SessionEnded", `{"event_type":"SessionEnded","event_id":123}`},
+		{"bad_SessionStarted", `{"event_type":"SessionStarted","event_id":123}`},
+		{"bad_SessionUpdated", `{"event_type":"SessionUpdated","event_id":123}`},
+		{"bad_TokenAuthorizeDecided", `{"event_type":"TokenAuthorizeDecided","event_id":123}`},
+		{"bad_TokenAuthorizeRequested", `{"event_type":"TokenAuthorizeRequested","event_id":123}`},
+	}
+
+	for _, tc := range malformed {
+		if _, err := ParseEvent([]byte(tc.payload)); err == nil {
+			t.Fatalf("ParseEvent(%s) expected error for payload %s", tc.name, tc.payload)
+		}
+	}
+}
