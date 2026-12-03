@@ -80,6 +80,17 @@ func TestEndToEndPipelineSmoke(t *testing.T) {
 		t.Fatal("javagen.RenderAll produced no files")
 	}
 	javaDir := filepath.Join(root, "generated", "java", "src", "main", "java", "com", "evpnc", "ocpimodel")
+	entries, err := os.ReadDir(javaDir)
+	if err != nil {
+		t.Fatalf("read committed Java dir: %v", err)
+	}
+	for _, ent := range entries {
+		if !ent.IsDir() && filepath.Ext(ent.Name()) == ".java" {
+			if _, ok := javaFiles[ent.Name()]; !ok {
+				t.Fatalf("stale committed Java binding %s is not produced by javagen", ent.Name())
+			}
+		}
+	}
 	for _, name := range sortedKeys(javaFiles) {
 		disk, err := os.ReadFile(filepath.Join(javaDir, name))
 		if err != nil {

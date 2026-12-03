@@ -66,12 +66,25 @@ func TestEndToEndChargingLifecycleSmoke(t *testing.T) {
 		t.Fatal("expected GrantChanged")
 	}
 
-	// Cross-event correlation invariants.
+	// Cross-event correlation invariants across all seven lifecycle events.
 	if authReq.RequestId != authDec.RequestId {
 		t.Fatalf("request_id mismatch: %q vs %q", authReq.RequestId, authDec.RequestId)
 	}
-	if authReq.CorrelationId == nil || grantEv.CorrelationId == nil || *authReq.CorrelationId != *grantEv.CorrelationId {
-		t.Fatalf("correlation_id mismatch across lifecycle fixtures")
+	if authReq.CorrelationId == nil || *authReq.CorrelationId == "" {
+		t.Fatal("expected non-empty correlation_id on TokenAuthorizeRequested")
+	}
+	wantCorr := *authReq.CorrelationId
+	for name, cid := range map[string]*string{
+		"TokenAuthorizeDecided": authDec.CorrelationId,
+		"SessionStarted":        started.CorrelationId,
+		"SessionUpdated":        updated.CorrelationId,
+		"SessionEnded":          ended.CorrelationId,
+		"CdrReceived":           cdrEv.CorrelationId,
+		"GrantChanged":          grantEv.CorrelationId,
+	} {
+		if cid == nil || *cid != wantCorr {
+			t.Fatalf("correlation_id mismatch on %s: got %v want %q", name, cid, wantCorr)
+		}
 	}
 	if started.Session.Id != updated.Session.Id || updated.Session.Id != ended.Session.Id {
 		t.Fatalf("session.id mismatch across session lifecycle")
@@ -82,10 +95,21 @@ func TestEndToEndChargingLifecycleSmoke(t *testing.T) {
 	if authReq.TokenUid != started.Session.CdrToken.Uid || authReq.TokenUid != cdrEv.Cdr.CdrToken.Uid {
 		t.Fatalf("token UID mismatch across authorize, session, and CDR")
 	}
+	if authReq.LocationReferences == nil ||
+		authReq.LocationReferences.LocationId != started.Session.LocationId ||
+		started.Session.LocationId != cdrEv.Cdr.CdrLocation.Id {
+		t.Fatalf("location_id mismatch across authorize, session, and CDR")
+	}
 
-	// Session state transition and monotonic energy progression.
-	if started.Session.Status != SessionStatusACTIVE || ended.Session.Status != SessionStatusCOMPLETED {
-		t.Fatalf("unexpected session status transition: %q -> %q", started.Session.Status, ended.Session.Status)
+	// Session state transition, timestamps, and monotonic energy progression.
+	if started.Session.Status != SessionStatusACTIVE ||
+		updated.Session.Status != SessionStatusACTIVE ||
+		ended.Session.Status != SessionStatusCOMPLETED {
+		t.Fatalf("unexpected session status transition: %q -> %q -> %q",
+			started.Session.Status, updated.Session.Status, ended.Session.Status)
+	}
+	if ended.Session.EndDateTime == nil || *ended.Session.EndDateTime != cdrEv.Cdr.EndDateTime {
+		t.Fatalf("session end_date_time %v != CDR end_date_time %q", ended.Session.EndDateTime, cdrEv.Cdr.EndDateTime)
 	}
 	if !(started.Session.Kwh < updated.Session.Kwh && updated.Session.Kwh < ended.Session.Kwh) {
 		t.Fatalf("expected strictly increasing session kWh: %.2f -> %.2f -> %.2f",
@@ -94,7 +118,7 @@ func TestEndToEndChargingLifecycleSmoke(t *testing.T) {
 	if ended.Session.Kwh != cdrEv.Cdr.TotalEnergy {
 		t.Fatalf("session final kWh %.2f != CDR total_energy %.2f", ended.Session.Kwh, cdrEv.Cdr.TotalEnergy)
 	}
-	if len(cdrEv.Cdr.Extensions) == 0 {
-		t.Fatal("expected CDR extensions namespace to survive end-to-end round-trip")
+	if _, ok := cdrEv.Cdr.Extensions["oicp"]; !ok {
+		t.Fatal("expected CDR oicp extensions namespace to survive end-to-end round-trip")
 	}
 }
